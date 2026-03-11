@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Cellular Automaton Facade</title>
+  <style>
+    body {
+      margin: 0;
+      background-color: #e0e0e0; /* grey background */
+      font-family: Helvetica, Arial, sans-serif;
+      display: flex;
+      flex-direction: row;
+      height: 100vh;
+      color: #333;
+    }
+    #left {
+      flex: 3;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background-color: #e0e0e0;
+    }
+    #right {
+      flex: 1;
+      padding: 40px 20px;
+      background-color: #e0e0e0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: stretch;
+    }
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      text-align: center;
+      color: #111;
+    }
+    p {
+      font-size: 14px;
+      text-align: center;
+      margin-bottom: 30px;
+      color: #555;
+    }
+    canvas {
+      display: block;
+    }
+    .slider-container {
+      width: 100%;
+      margin: 25px 0; /* extra spacing so labels and numbers don’t overlap */
+      position: relative;
+    }
+    .slider-label {
+      font-size: 13px;
+      color: #333;
+      margin-bottom: 8px; /* spacing between label and slider */
+      display: block;
+    }
+    .slider-value {
+      position: absolute;
+      top: -28px; /* lifted above slider */
+      left: 50%;
+      transform: translateX(-50%);
+      background: #6a1b9a;
+      color: white;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .slider {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: #ccc;
+      outline: none;
+    }
+    .slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #6a1b9a;
+      cursor: pointer;
+    }
+    .slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #6a1b9a;
+      cursor: pointer;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.152.0/build/three.min.js"></script>
+</head>
+<body>
+  <div id="left">
+    <canvas id="canvas"></canvas>
+  </div>
+  <div id="right">
+    <h1>Cellular Automaton Facade</h1>
+    <p>Explore all 256 rules and adjust parameters to generate different façade patterns.</p>
+
+    <div class="slider-container">
+      <span class="slider-label">X Count</span>
+      <span class="slider-value" id="x_val">24</span>
+      <input type="range" min="5" max="100" value="24" class="slider" id="x_count">
+    </div>
+
+    <div class="slider-container">
+      <span class="slider-label">Y Count</span>
+      <span class="slider-value" id="y_val">40</span>
+      <input type="range" min="5" max="100" value="40" class="slider" id="y_count">
+    </div>
+
+    <div class="slider-container">
+      <span class="slider-label">Cell Size</span>
+      <span class="slider-value" id="cell_val">10</span>
+      <input type="range" min="5" max="20" value="10" class="slider" id="cell_size">
+    </div>
+
+    <div class="slider-container">
+      <span class="slider-label">Rule Number</span>
+      <span class="slider-value" id="rule_val">110</span>
+      <input type="range" min="0" max="255" value="110" class="slider" id="rule_number">
+    </div>
+
+    <div class="slider-container">
+      <span class="slider-label">Random Seed</span>
+      <input type="checkbox" id="random_seed" checked>
+    </div>
+  </div>
+
+<script>
+// === Setup Scene ===
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth*0.75/window.innerHeight, 0.1, 5000);
+const renderer = new THREE.WebGLRenderer({canvas: document.getElementById("canvas"), antialias:true});
+renderer.setSize(window.innerWidth*0.75, window.innerHeight);
+camera.position.z = 1000;
+
+// === Parameters ===
+const params = {
+  x_count: 24,
+  y_count: 40,
+  cell_size: 10,
+  rule_number: 110,
+  random_seed: true
+};
+
+// === Automaton Logic ===
+function ruleDict(rule_number) {
+  const binary = rule_number.toString(2).padStart(8, '0');
+  const patterns = ["111","110","101","100","011","010","001","000"];
+  const dict = {};
+  for (let i=0; i<8; i++) dict[patterns[i]] = parseInt(binary[i]);
+  return dict;
+}
+
+function generateAutomaton(width, height, rule_number, random_seed) {
+  const rule_set = ruleDict(rule_number);
+  const grid = Array.from({length: height}, () => Array(width).fill(0));
+
+  if (random_seed) {
+    for (let x=0; x<width; x++) grid[0][x] = Math.round(Math.random());
+  } else {
+    grid[0][Math.floor(width/2)] = 1;
+  }
+
+  for (let y=1; y<height; y++) {
+    for (let x=0; x<width; x++) {
+      const left = grid[y-1][(x-1+width)%width];
+      const center = grid[y-1][x];
+      const right = grid[y-1][(x+1)%width];
+      const neighborhood = ""+left+center+right;
+      grid[y][x] = rule_set[neighborhood];
+    }
+  }
+  return grid;
+}
+
+// === Rendering ===
+let group = new THREE.Group();
+scene.add(group);
+
+function update() {
+  scene.remove(group);
+  group = new THREE.Group();
+
+  const grid = generateAutomaton(params.x_count, params.y_count, params.rule_number, params.random_seed);
+
+  for (let y=0; y<params.y_count; y++) {
+    for (let x=0; x<params.x_count; x++) {
+      if (grid[y][x] === 1) {
+        const geometry = new THREE.PlaneGeometry(params.cell_size, params.cell_size);
+        const material = new THREE.MeshBasicMaterial({color: 0xffffff, side: THREE.DoubleSide}); // white surfaces
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(x*params.cell_size, y*params.cell_size, 0);
+        group.add(mesh);
+      }
+    }
+  }
+
+  const totalWidth = params.x_count * params.cell_size;
+  const totalHeight = params.y_count * params.cell_size;
+  group.position.set(-totalWidth/2, -totalHeight/2, 0);
+
+  scene.add(group);
+}
+
+update();
+
+function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+animate();
+
+// === Slider Events with Value Display ===
+function attachSlider(id, valId, paramKey) {
+  const slider = document.getElementById(id);
+  const valSpan = document.getElementById(valId);
+  slider.oninput = e => {
+    params[paramKey] = parseInt(e.target.value);
+    valSpan.textContent = e.target.value;
+    update();
+  };
+}
+
+attachSlider("x_count","x_val","x_count");
+attachSlider("y_count","y_val","y_count");
+attachSlider("cell_size","cell_val","cell_size");
+attachSlider("rule_number","rule_val","rule_number");
+
+document.getElementById("random_seed").onchange = e => {
+  params.random_seed = e.target.checked;
+  update();
+};
+</script>
+</body>
+</html>
